@@ -64,11 +64,11 @@ class ImageLayer {
   }
 
   /**
-   * Returns the apparent opacity that is observed on the image tiles.
+   * Returns the opacity applied to this layer's tile layer container,
+   * which controls the apparent opacity of all of the layer's image tiles.
    */
   async getOpacity(): Promise<number> {
-    // Get the opacity on the first tile that matches this layer.
-    return await this.getTile(0).evaluate((e) => parseFloat(e.style.opacity));
+    return await this.getTileLayerContainer().evaluate((e) => parseFloat(getComputedStyle(e).opacity));
   }
 
   /**
@@ -147,10 +147,17 @@ class ImageLayer {
   }
 
   /**
+   * Returns the container element that holds all of this layer's image tiles.
+   */
+  getTileLayerContainer(): Locator {
+    return this.page.locator(`.tile-layer-container[rel=tile-layer-${this.id}]`);
+  }
+
+  /**
    * Returns the given image tile (img tag)
    */
   getTile(index: number): Locator {
-    return this.page.locator(`.tile-layer-container[rel=tile-layer-${this.id}] .tile`).nth(index);
+    return this.getTileLayerContainer().locator(".tile").nth(index);
   }
 
   /**
