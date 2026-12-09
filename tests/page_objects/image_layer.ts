@@ -59,6 +59,7 @@ class ImageLayer {
     await this.page.mouse.move(target_x, target_y);
     // Release the mouse button
     await this.page.mouse.up();
+    await this.page.waitForTimeout(500);
     // Expect that the image opacity is near the slider opacity.
     await expect(await this.getOpacity()).toBeCloseTo(opacity, 1);
   }

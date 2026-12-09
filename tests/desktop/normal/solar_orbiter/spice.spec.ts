@@ -1,4 +1,6 @@
 import { test, expect, Page } from "@playwright/test";
+import * as fs from "fs";
+import * as path from "path";
 import { Helioviewer } from "../../../page_objects/helioviewer";
 
 /**
@@ -85,11 +87,26 @@ test("SPICE Mg IX over EUI FSI 174 in 3D", async ({ page, browserName }, info) =
   await SetupSpiceLayers(hv);
   await hv.CloseSidebar();
 
+  await MockSolarOrbiterPosition(page);
   await Enable3D(hv, page);
   await hv.CloseAllNotifications();
 
   await expect(page).toHaveScreenshot();
 });
+
+/**
+ * Serve Solar Orbiter positions from a fixture instead of NASA SSCWeb.
+ * The 3D client looks up the spacecraft position on SSCWeb before calling
+ * the local /gse2frame endpoint, and layers stay hidden until that resolves.
+ * The fixture covers 07:50-08:25Z on 2024-12-31, which includes both layers'
+ * observation times; the client interpolates within it.
+ */
+async function MockSolarOrbiterPosition(page: Page) {
+  const body = fs.readFileSync(path.join(__dirname, "sscweb_solarorbiter_2024-12-31.json"), "utf8");
+  await page.route("https://sscweb.gsfc.nasa.gov/WS/sscr/2/locations/solarorbiter/**", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body })
+  );
+}
 
 /**
  * Turns on 3D and waits for the scene to render.
