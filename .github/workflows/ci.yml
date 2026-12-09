@@ -21,6 +21,9 @@ on:
       api_pr:
         description: "Helioviewer API pull request number. If blank, use latest commit."
         required: false
+      test_filter:
+        description: "Only run tests whose title matches this regular expression, in a single shard. If blank, run all tests."
+        required: false
 
 permissions:
   contents: read
@@ -59,8 +62,9 @@ jobs:
     # TEMP: PR guard removed so e2e runs on this branch's PR — restore before merge
     strategy:
       matrix:
-        shardIndex: [1,2,3,4,5]
-        shardTotal: [5]
+        # A filtered run only selects a few tests, so it runs them in one shard.
+        shardIndex: ${{ fromJSON(github.event.inputs.test_filter != '' && '[1]' || '[1,2,3,4,5]') }}
+        shardTotal: ${{ fromJSON(github.event.inputs.test_filter != '' && '[1]' || '[5]') }}
       fail-fast: false
 
     timeout-minutes: 99
@@ -79,6 +83,9 @@ jobs:
           helioviewer-org-ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.helioviewer_pr != '' && format('refs/pull/{0}/head', github.event.inputs.helioviewer_pr) || 'refs/pull/719/head' }}
           api-ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.api_pr != '' && format('refs/pull/{0}/head', github.event.inputs.api_pr) || 'refs/pull/513/head' }}
           test-ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.test_pr != '' && format('refs/pull/{0}/head', github.event.inputs.test_pr) || github.ref}}
+          # TEMP: test against @helioviewer/sun PR #2 — revert before merge
+          sun-version: 'pr:2'
+          test-filter: ${{ github.event.inputs.test_filter }}
           shard-index: ${{ matrix.shardIndex }}
           shard-total: ${{ matrix.shardTotal }}
   merge-reports:
