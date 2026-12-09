@@ -63,9 +63,8 @@ jobs:
     strategy:
       matrix:
         # A filtered run only selects a few tests, so it runs them in one shard.
-        # TEMP: defaults the filter to the new SPICE tests — revert to github.event.inputs.test_filter before merge
-        shardIndex: ${{ fromJSON((github.event.inputs.test_filter || 'SPICE Mg IX') != '' && '[1]' || '[1,2,3,4,5]') }}
-        shardTotal: ${{ fromJSON((github.event.inputs.test_filter || 'SPICE Mg IX') != '' && '[1]' || '[5]') }}
+        shardIndex: ${{ fromJSON(github.event.inputs.test_filter != '' && '[1]' || '[1,2,3,4,5]') }}
+        shardTotal: ${{ fromJSON(github.event.inputs.test_filter != '' && '[1]' || '[5]') }}
       fail-fast: false
 
     timeout-minutes: 99
@@ -86,8 +85,7 @@ jobs:
           test-ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.test_pr != '' && format('refs/pull/{0}/head', github.event.inputs.test_pr) || github.ref}}
           # TEMP: test against @helioviewer/sun PR #2 — revert before merge
           sun-version: 'pr:2'
-          # TEMP: only run the new SPICE tests unless a filter is given — revert to github.event.inputs.test_filter before merge
-          test-filter: ${{ github.event.inputs.test_filter || 'SPICE Mg IX' }}
+          test-filter: ${{ github.event.inputs.test_filter }}
           shard-index: ${{ matrix.shardIndex }}
           shard-total: ${{ matrix.shardTotal }}
   merge-reports:
