@@ -91,12 +91,27 @@ runs:
       with:
         node-version: 24.15.0
 
+    - name: Install node dependencies
+      shell: bash
+      working-directory: helioviewer.org-tests
+      run: npm ci
+
+    - name: Get Playwright version
+      id: playwright-version
+      shell: bash
+      working-directory: helioviewer.org-tests
+      run: echo "version=$(npx playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+    - name: Cache Playwright browsers
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-browsers-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+
     - name: Install Playwright Browsers
       shell: bash
       working-directory: helioviewer.org-tests
-      run: |
-        npm ci
-        npx playwright install --with-deps
+      run: npx playwright install --with-deps
 
     - name: Run Playwright tests
       shell: bash
