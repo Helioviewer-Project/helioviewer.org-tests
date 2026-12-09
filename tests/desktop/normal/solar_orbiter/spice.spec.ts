@@ -11,6 +11,8 @@ const OBSERVATION_DATE = new Date("2024-12-31T07:55:00Z");
  * Loads Helioviewer and sets up two Solar Orbiter image layers:
  *   - Top layer:    SOLO SPICE intensity Mg IX 70.60 nm
  *   - Bottom layer: SOLO EUI FSI 174
+ * EUI FSI 174 is set to full opacity. SPICE keeps the default layer's
+ * opacity; tests set it themselves if needed.
  * Returns with the sidebar open.
  */
 async function SetupSpiceLayers(hv: Helioviewer) {
@@ -39,6 +41,10 @@ async function SetupSpiceLayers(hv: Helioviewer) {
   await eui.set("Measurement:", "174");
   await hv.WaitForLoadingComplete();
   await hv.CloseAllNotifications();
+  // Helioviewer gives new layers a reduced starting opacity when other layers
+  // share the same layering order, so EUI starts at 50%. Restore it to full
+  // opacity.
+  await eui.setOpacity(1);
 
   // Verify SPICE is the top layer and EUI FSI 174 is below it.
   const top = await hv.getImageLayer(0);
