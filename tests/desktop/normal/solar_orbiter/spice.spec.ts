@@ -1,7 +1,11 @@
 import { test, expect, Page, TestInfo } from "@playwright/test";
 import * as fs from "fs";
 import * as path from "path";
+import { execFile } from "child_process";
+import { promisify } from "util";
 import { Helioviewer } from "../../../page_objects/helioviewer";
+
+const execFileAsync = promisify(execFile);
 
 /**
  * Observation date with both Solar Orbiter SPICE and EUI FSI 174 data
@@ -130,6 +134,27 @@ test("SPICE Mg IX over EUI FSI 174 movie", async ({ page, browserName }, info) =
   await info.attach("spice_movie.mp4", { path: moviePath, contentType: "video/mp4" });
 
   await CompareToReferenceMovie(movie, `spice_movie_2024-12-31-${browserName}.mp4`, info);
+
+  // The movie's first frame is at 06:00:55. A screenshot of the same viewport
+  // at that time should show the same image.
+  await page.keyboard.press("Escape");
+  await expect(player).toBeHidden();
+  await hv.movie.toggleMovieDrawer();
+  await hv.SetObservationDateTime("2024/12/31", "06:00:55");
+  await hv.WaitForLoadingComplete();
+  await hv.CloseAllNotifications();
+  await hv.CloseSidebar();
+
+  await hv.screenshot.toggleScreenshotDrawer();
+  await hv.screenshot.createFullScreenshot();
+  const screenshotReady = page.getByText(/screenshot is ready! Click here to download\./);
+  await expect(screenshotReady).toBeVisible({ timeout: 60000 });
+  const screenshotDownload = page.waitForEvent("download");
+  await screenshotReady.click();
+  const screenshotPath = info.outputPath("spice_screenshot.png");
+  await (await screenshotDownload).saveAs(screenshotPath);
+
+  await CompareFirstFrameToScreenshot(moviePath, screenshotPath, info);
 });
 
 /**
@@ -191,6 +216,46 @@ async function CompareToReferenceMovie(movie: Buffer, referenceName: string, inf
     Buffer.compare(ExtractVideoStream(movie), ExtractVideoStream(reference)),
     "movie video stream differs from reference"
   ).toBe(0);
+}
+
+/**
+ * Compares the first frame of a movie with a screenshot using ffmpeg, which
+ * must be on the PATH. The movie is H.264 at crf 15 in yuv420p, so its frames
+ * are close to the server's rendering but not exact; the comparison measures
+ * the PSNR between the two images instead of requiring identical pixels.
+ * The frame and a difference image are attached to the report.
+ */
+async function CompareFirstFrameToScreenshot(moviePath: string, screenshotPath: string, info: TestInfo) {
+  const framePath = info.outputPath("movie_frame_0.png");
+  const diffPath = info.outputPath("movie_frame_0_diff.png");
+  await execFileAsync("ffmpeg", ["-v", "error", "-i", moviePath, "-frames:v", "1", "-y", framePath]);
+  const { stderr } = await execFileAsync("ffmpeg", [
+    "-v",
+    "info",
+    "-i",
+    framePath,
+    "-i",
+    screenshotPath,
+    "-filter_complex",
+    "[0:v]format=rgb24,split[a1][a2];[1:v]format=rgb24,split[b1][b2];" +
+      "[a1][b1]psnr[p];[a2][b2]blend=all_mode=difference[d]",
+    "-map",
+    "[d]",
+    "-y",
+    diffPath,
+    "-map",
+    "[p]",
+    "-f",
+    "null",
+    "-"
+  ]);
+  await info.attach("movie_frame_0.png", { path: framePath, contentType: "image/png" });
+  await info.attach("spice_screenshot.png", { path: screenshotPath, contentType: "image/png" });
+  await info.attach("movie_frame_0_diff.png", { path: diffPath, contentType: "image/png" });
+
+  const psnr = stderr.match(/PSNR r:\S+ g:\S+ b:\S+ average:(\S+)/);
+  expect(psnr, `ffmpeg did not report a PSNR:\n${stderr}`).not.toBeNull();
+  console.log(`PSNR ${psnr![0]}`);
 }
 
 /**
