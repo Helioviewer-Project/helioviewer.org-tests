@@ -1,4 +1,4 @@
-import { test, expect, Page } from "@playwright/test";
+import { test, expect, Page, TestInfo } from "@playwright/test";
 import * as fs from "fs";
 import * as path from "path";
 import { Helioviewer } from "../../../page_objects/helioviewer";
@@ -93,6 +93,105 @@ test("SPICE Mg IX over EUI FSI 174 in 3D", async ({ page, browserName }, info) =
 
   await expect(page).toHaveScreenshot();
 });
+
+/**
+ * Regression test for movies of a Solar Orbiter SPICE raster overlaid on
+ * EUI FSI 174. Builds a 1 hour full viewport movie and compares its video
+ * stream against a reference movie for the browser engine.
+ */
+test("SPICE Mg IX over EUI FSI 174 movie", async ({ page, browserName }, info) => {
+  const hv = new Helioviewer(page, info);
+  await SetupSpiceLayers(hv);
+  await hv.SetObservationDateTime("2024/12/31", "06:30:00");
+  await hv.WaitForLoadingComplete();
+  await hv.CloseAllNotifications();
+  await hv.CloseSidebar();
+
+  // Request a 1 hour movie of the full viewport.
+  await hv.movie.toggleMovieDrawer();
+  await hv.movie.selectFullScreenMovie();
+  await page.getByLabel("Duration", { exact: true }).selectOption({ label: "1 hour" });
+  await page.getByLabel("Submit").click();
+
+  // The notification names the movie after its layers, so match the rest.
+  const movieReady = page.getByText(/movie is ready! Click here to watch or download it\./);
+  await expect(movieReady).toBeVisible({ timeout: 240000 });
+  await movieReady.click();
+  const player = page.locator(".movie-player-dialog");
+  await expect(player).toBeVisible();
+
+  const download = page.waitForEvent("download");
+  await player.getByTitle("Download high-quality video").click();
+  const movie = await fs.promises.readFile(await (await download).path());
+
+  // Keep the movie in the report so a CI generated movie can be used as the reference.
+  const moviePath = info.outputPath("spice_movie.mp4");
+  await fs.promises.writeFile(moviePath, movie);
+  await info.attach("spice_movie.mp4", { path: moviePath, contentType: "video/mp4" });
+
+  await CompareToReferenceMovie(movie, `spice_movie_2024-12-31-${browserName}.mp4`, info);
+});
+
+/**
+ * Returns the encoded video stream of an MP4 file, which is the payload of
+ * its top level mdat boxes. The API writes the creation time and movie ID
+ * into the MP4 metadata, so the rest of the file differs between downloads.
+ */
+function ExtractVideoStream(movie: Buffer): Buffer {
+  const payloads: Buffer[] = [];
+  let offset = 0;
+  while (offset + 8 <= movie.length) {
+    let size = movie.readUInt32BE(offset);
+    const type = movie.toString("latin1", offset + 4, offset + 8);
+    let headerSize = 8;
+    if (size === 1) {
+      // A 64 bit size follows the box type.
+      size = Number(movie.readBigUInt64BE(offset + 8));
+      headerSize = 16;
+    } else if (size === 0) {
+      // The box runs to the end of the file.
+      size = movie.length - offset;
+    }
+    if (size < headerSize || offset + size > movie.length) {
+      throw new Error(`Invalid MP4 box "${type}" of size ${size} at offset ${offset}`);
+    }
+    if (type === "mdat") {
+      payloads.push(movie.subarray(offset + headerSize, offset + size));
+    }
+    offset += size;
+  }
+  if (payloads.length === 0) {
+    throw new Error("MP4 file has no mdat box");
+  }
+  return Buffer.concat(payloads);
+}
+
+/**
+ * Compares a movie's video stream against the named reference movie next to
+ * this spec. Like Playwright snapshots, a missing reference is written and
+ * the test fails, and --update-snapshots overwrites the reference.
+ *
+ * References are per browser engine because each engine positions the
+ * viewport slightly differently (a fraction of a pixel vertically), which
+ * changes the bounds sent to postMovie and so the rendered frames. Edge
+ * reports browserName "chromium" and shares the Chromium reference.
+ */
+async function CompareToReferenceMovie(movie: Buffer, referenceName: string, info: TestInfo) {
+  const referencePath = path.join(__dirname, referenceName);
+  if (!fs.existsSync(referencePath)) {
+    await fs.promises.writeFile(referencePath, movie);
+    throw new Error(`Reference movie did not exist, wrote it to ${referencePath}; review and commit it`);
+  }
+  if (info.config.updateSnapshots === "all") {
+    await fs.promises.writeFile(referencePath, movie);
+    return;
+  }
+  const reference = await fs.promises.readFile(referencePath);
+  expect(
+    Buffer.compare(ExtractVideoStream(movie), ExtractVideoStream(reference)),
+    "movie video stream differs from reference"
+  ).toBe(0);
+}
 
 /**
  * Serve Solar Orbiter positions from a fixture instead of NASA SSCWeb.
