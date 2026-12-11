@@ -34,6 +34,14 @@ inputs:
     description: 'Repository to checkout for helioviewer.org-tests'
     required: false
     default: 'Helioviewer-Project/helioviewer.org-tests'
+  sun-version:
+    description: 'Dev version of @helioviewer/sun (pr:<n>, branch:<name>, path, or npm spec). Empty uses the lockfile version.'
+    required: false
+    default: ''
+  test-filter:
+    description: 'Only run tests whose title matches this regular expression (playwright --grep). Empty runs all tests.'
+    required: false
+    default: ''
   shard-index:
     description: 'Current shard index for test parallelization'
     required: true
@@ -60,6 +68,7 @@ runs:
         helioviewer-org-ref: ${{ inputs.helioviewer-org-ref }}
         api-repo: ${{ inputs.api-repo }}
         api-ref: ${{ inputs.api-ref }}
+        sun-version: ${{ inputs.sun-version }}
 
     - name: Print current helioviewer.org commit
       shell: bash
@@ -82,18 +91,35 @@ runs:
       with:
         node-version: 24.15.0
 
+    - name: Install node dependencies
+      shell: bash
+      working-directory: helioviewer.org-tests
+      run: npm ci
+
+    - name: Get Playwright version
+      id: playwright-version
+      shell: bash
+      working-directory: helioviewer.org-tests
+      run: echo "version=$(npx playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+    - name: Cache Playwright browsers
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-browsers-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+
     - name: Install Playwright Browsers
       shell: bash
       working-directory: helioviewer.org-tests
-      run: |
-        npm ci
-        npx playwright install --with-deps
+      run: npx playwright install --with-deps
 
     - name: Run Playwright tests
       shell: bash
       working-directory: helioviewer.org-tests
+      env:
+        TEST_FILTER: ${{ inputs.test-filter }}
       run: |
-        npx playwright test --shard=${{ inputs.shard-index }}/${{ inputs.shard-total }}
+        npx playwright test --shard=${{ inputs.shard-index }}/${{ inputs.shard-total }} ${TEST_FILTER:+--grep "$TEST_FILTER"}
 
     - name: Upload blob report to GitHub Actions Artifacts
       if: ${{ !cancelled() }}

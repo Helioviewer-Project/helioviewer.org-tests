@@ -1,5 +1,5 @@
 #!/bin/bash
-set -x
+set -e
 
 # Default values
 HOST="127.0.0.1"
@@ -28,6 +28,7 @@ if [ $# -ne 1 ]; then
 fi
 
 wd="$PWD"
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 input="$1"
 
 # Check if input is a GitHub URL
@@ -83,12 +84,12 @@ fi
 temp_dir=$(mktemp -d)
 unzip $zip_file -d "$temp_dir"
 cd $temp_dir
-cp -r data "$wd"
+cp -r data "$script_dir"
 
 # Extract base64 string from index.html
 # Save the base64 string to a file
-grep -oE '>data:application/zip;base64,[^"]*' "$temp_dir/index.html" | awk -F'base64,' '{ print substr($2, 0, length($2) - 9) }' > playwright_report_base64
-cat playwright_report_base64
+# Match only base64 characters so the closing tag (</script>, </template>, ...) doesn't matter
+grep -oE '>data:application/zip;base64,[A-Za-z0-9+/=]+' "$temp_dir/index.html" | sed 's/.*base64,//' > playwright_report_base64
 
 # Decode the base64 string into a zip file
 base64 -d -i playwright_report_base64 > decoded_playwright_report.zip
@@ -99,10 +100,21 @@ unzip decoded_playwright_report.zip -d unzipped_report
 # Extract unexpected test outcomes from report.json and format as a valid JSON array
 unexpected_tests=$(jq -c '[.files[].tests[] | select(.outcome == "unexpected")]' unzipped_report/report.json)
 
-echo $unexpected_tests > "$wd/failed_tests.json"
+echo $unexpected_tests > "$script_dir/failed_tests.json"
 
 cd "$wd"
-python3 -m http.server --cgi -b "$HOST" "$PORT"
+
+# Serve the viewer and the copy endpoint with the Flask app (replaces http.server --cgi)
+echo "Open http://$HOST:$PORT/ to review failed tests"
+if python -c "import flask" 2>/dev/null; then
+    python "$script_dir/app.py" --host "$HOST" --port "$PORT"
+elif command -v uv &> /dev/null; then
+    uv run --no-project --with-requirements "$script_dir/requirements.txt" python "$script_dir/app.py" --host "$HOST" --port "$PORT"
+else
+    echo "Error: Flask is not installed. Install it with:"
+    echo "  pip install -r $script_dir/requirements.txt"
+    exit 1
+fi
 
 # Clean up
 # rm -rf "$temp_dir"

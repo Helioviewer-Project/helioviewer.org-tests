@@ -21,6 +21,9 @@ on:
       api_pr:
         description: "Helioviewer API pull request number. If blank, use latest commit."
         required: false
+      test_filter:
+        description: "Only run tests whose title matches this regular expression, in a single shard. If blank, run all tests."
+        required: false
 
 permissions:
   contents: read
@@ -59,8 +62,10 @@ jobs:
     # TEMP: PR guard removed so e2e runs on this branch's PR — restore before merge
     strategy:
       matrix:
-        shardIndex: [1,2,3,4,5]
-        shardTotal: [5]
+        # A filtered run only selects a few tests, so it runs them in one shard.
+        # TEMP: defaults the filter to the new SPICE tests — revert to github.event.inputs.test_filter before merge
+        shardIndex: ${{ fromJSON((github.event.inputs.test_filter || 'SPICE Mg IX') != '' && '[1]' || '[1,2,3,4,5]') }}
+        shardTotal: ${{ fromJSON((github.event.inputs.test_filter || 'SPICE Mg IX') != '' && '[1]' || '[5]') }}
       fail-fast: false
 
     timeout-minutes: 99
@@ -75,9 +80,14 @@ jobs:
       - name: Run Playwright tests
         uses: ./.github/actions/playwright-test
         with:
-          helioviewer-org-ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.helioviewer_pr != '' && format('refs/pull/{0}/head', github.event.inputs.helioviewer_pr) || 'main' }}
-          api-ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.api_pr != '' && format('refs/pull/{0}/head', github.event.inputs.api_pr) || 'main' }}
+          # TEMP: defaults to helioviewer.org#719 and api#513 instead of 'main' — revert before merge
+          helioviewer-org-ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.helioviewer_pr != '' && format('refs/pull/{0}/head', github.event.inputs.helioviewer_pr) || 'refs/pull/719/head' }}
+          api-ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.api_pr != '' && format('refs/pull/{0}/head', github.event.inputs.api_pr) || 'refs/pull/513/head' }}
           test-ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.test_pr != '' && format('refs/pull/{0}/head', github.event.inputs.test_pr) || github.ref}}
+          # TEMP: test against @helioviewer/sun PR #2 — revert before merge
+          sun-version: 'pr:2'
+          # TEMP: only run the new SPICE tests unless a filter is given — revert to github.event.inputs.test_filter before merge
+          test-filter: ${{ github.event.inputs.test_filter || 'SPICE Mg IX' }}
           shard-index: ${{ matrix.shardIndex }}
           shard-total: ${{ matrix.shardTotal }}
   merge-reports:
