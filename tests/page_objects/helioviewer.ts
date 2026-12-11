@@ -262,6 +262,9 @@ class Helioviewer implements DesktopInterface {
     await this.WaitForLoadingComplete();
     await expect(this.page.locator(".removeBtn")).toHaveCount(initial_count + 1);
     await this.WaitForLoadingComplete();
+    // The mouse is still over "Add Layer", so its qtip stays open and can
+    // cover the layer controls (e.g. .removeBtn on webkit). Move away.
+    await this.page.mouse.move(0, 0);
   }
 
   /**
