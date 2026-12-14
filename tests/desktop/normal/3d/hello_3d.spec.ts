@@ -1,4 +1,6 @@
 import { test, expect, Page } from "@playwright/test";
+import * as fs from "fs";
+import * as path from "path";
 import {
   HelioviewerFactory,
   MobileView,
@@ -18,6 +20,19 @@ const gse2frameResponse = {
 };
 
 /**
+ * Serve SDO positions from a fixture instead of NASA SSCWeb.
+ * The 3D client looks up the spacecraft position on SSCWeb before calling
+ * /gse2frame. The fixture was requested for 00:00:05-00:24:05Z on 2024-12-31
+ * and holds one-minute samples from 00:01 to 00:24Z.
+ */
+async function MockSdoPosition(page: Page) {
+  const body = fs.readFileSync(path.join(__dirname, "sscweb_sdo_2024-12-31.json"), "utf8");
+  await page.route("https://sscweb.gsfc.nasa.gov/WS/sscr/2/locations/sdo/**", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body })
+  );
+}
+
+/**
  * Helper function to set up the 3D scene for tests.
  */
 async function Initialize3D(hv: MobileInterface, page: Page) {
@@ -28,6 +43,7 @@ async function Initialize3D(hv: MobileInterface, page: Page) {
   await hv.SetObservationDateTimeFromDate(new Date("2024-12-31 00:00:00"));
   await hv.WaitForLoadingComplete();
   await hv.CloseAllNotifications();
+  await MockSdoPosition(page);
   const response = page.route(
     "**/gse2frame",
     async (route) => {
@@ -123,6 +139,8 @@ async function Initialize3D(hv: MobileInterface, page: Page) {
         body: JSON.stringify(getWebClientStateResponse)
       });
     });
+    // States with enable3d = true turn 3D on at page load.
+    await MockSdoPosition(page);
 
     // Load the page, it will load the state we gave it above. Which does
     // not contain enable3d
