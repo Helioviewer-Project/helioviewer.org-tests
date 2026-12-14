@@ -5,6 +5,7 @@ import {
   HelioviewerFactory,
   MobileInterface
 } from "../../../page_objects/helioviewer_interface";
+import { MockSdoPosition } from "./sscweb";
 
 [MobileView, DesktopView].forEach((view) => {
   test(
@@ -37,11 +38,12 @@ import {
         await hv.CloseAllNotifications();
 
         // Set observation date to ensure data is available
-        await hv.SetObservationDateTimeFromDate(new Date("2024-12-31 00:00:00"));
+        await hv.SetObservationDateTimeFromDate(new Date("2024-12-31 00:00:00Z"));
         await hv.WaitForLoadingComplete();
         await hv.CloseAllNotifications();
 
         // Attempt to enable 3D mode
+        await MockSdoPosition(page);
         await hv.Toggle3D();
 
         // Verify error message is displayed
