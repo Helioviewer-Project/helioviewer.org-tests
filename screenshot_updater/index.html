@@ -99,15 +99,19 @@
         }
 
         function copyImages(testFile, actual, projectName, attachmentName) {
-            const url = `/cgi-bin/copy_image.sh?test=${encodeURIComponent(testFile)}&actual=${encodeURIComponent(actual)}&projectName=${encodeURIComponent(projectName)}&attachmentName=${encodeURIComponent(attachmentName)}`;
+            const url = `/copy_image?test=${encodeURIComponent(testFile)}&actual=${encodeURIComponent(actual)}&projectName=${encodeURIComponent(projectName)}&attachmentName=${encodeURIComponent(attachmentName)}`;
             fetch(url)
-                .then(response => response.text())
+                .then(response => response.text().then(text => {
+                    if (!response.ok) throw new Error(text);
+                    return text;
+                }))
                 .then(result => {
+                    console.log(result);
                     alert('Images copied successfully');
                 })
                 .catch(error => {
                     console.error('Error:', error);
-                    alert('Failed to copy images');
+                    alert('Failed to copy images: ' + error.message);
                 });
         }
     </script>

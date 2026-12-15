@@ -59,16 +59,17 @@ class ImageLayer {
     await this.page.mouse.move(target_x, target_y);
     // Release the mouse button
     await this.page.mouse.up();
+    await this.page.waitForTimeout(500);
     // Expect that the image opacity is near the slider opacity.
     await expect(await this.getOpacity()).toBeCloseTo(opacity, 1);
   }
 
   /**
-   * Returns the apparent opacity that is observed on the image tiles.
+   * Returns the opacity applied to this layer's tile layer container,
+   * which controls the apparent opacity of all of the layer's image tiles.
    */
   async getOpacity(): Promise<number> {
-    // Get the opacity on the first tile that matches this layer.
-    return await this.getTile(0).evaluate((e) => parseFloat(e.style.opacity));
+    return await this.getTileLayerContainer().evaluate((e) => parseFloat(getComputedStyle(e).opacity));
   }
 
   /**
@@ -147,10 +148,17 @@ class ImageLayer {
   }
 
   /**
+   * Returns the container element that holds all of this layer's image tiles.
+   */
+  getTileLayerContainer(): Locator {
+    return this.page.locator(`.tile-layer-container[rel=tile-layer-${this.id}]`);
+  }
+
+  /**
    * Returns the given image tile (img tag)
    */
   getTile(index: number): Locator {
-    return this.page.locator(`.tile-layer-container[rel=tile-layer-${this.id}] .tile`).nth(index);
+    return this.getTileLayerContainer().locator(".tile").nth(index);
   }
 
   /**

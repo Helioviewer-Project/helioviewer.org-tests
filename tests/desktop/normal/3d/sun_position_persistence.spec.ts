@@ -5,6 +5,7 @@ import {
   DesktopView,
   MobileInterface
 } from "../../../page_objects/helioviewer_interface";
+import { MockSdoPosition } from "./sscweb";
 
 const gse2frameResponse = {
   coordinates: [
@@ -28,6 +29,7 @@ async function Initialize3D(hv: MobileInterface, page: Page) {
   await hv.SetObservationDateTimeFromDate(new Date("2024-12-31 00:00:00Z"));
   await hv.WaitForLoadingComplete();
   await hv.CloseAllNotifications();
+  await MockSdoPosition(page);
   const response = page.route(
     "**/gse2frame",
     async (route) => {
