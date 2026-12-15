@@ -59,7 +59,6 @@ jobs:
         run: npm run prettier-check
 
   playwright-e2e-tests:
-    # TEMP: PR guard removed so e2e runs on this branch's PR — restore before merge
     strategy:
       matrix:
         # A filtered run only selects a few tests, so it runs them in one shard.
@@ -79,18 +78,14 @@ jobs:
       - name: Run Playwright tests
         uses: ./.github/actions/playwright-test
         with:
-          # TEMP: defaults to helioviewer.org#719 and api#513 instead of 'main' — revert before merge
-          helioviewer-org-ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.helioviewer_pr != '' && format('refs/pull/{0}/head', github.event.inputs.helioviewer_pr) || 'refs/pull/719/head' }}
-          api-ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.api_pr != '' && format('refs/pull/{0}/head', github.event.inputs.api_pr) || 'refs/pull/513/head' }}
+          helioviewer-org-ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.helioviewer_pr != '' && format('refs/pull/{0}/head', github.event.inputs.helioviewer_pr) || 'main' }}
+          api-ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.api_pr != '' && format('refs/pull/{0}/head', github.event.inputs.api_pr) || 'main' }}
           test-ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.test_pr != '' && format('refs/pull/{0}/head', github.event.inputs.test_pr) || github.ref}}
-          # TEMP: test against @helioviewer/sun PR #2 — revert before merge
-          sun-version: 'pr:2'
           test-filter: ${{ github.event.inputs.test_filter }}
           shard-index: ${{ matrix.shardIndex }}
           shard-total: ${{ matrix.shardTotal }}
   merge-reports:
     # Merge reports after playwright-tests, even if some shards have failed.
-    # TEMP: PR guard removed so merge runs on this branch's PR — restore before merge
     if: ${{ !cancelled() }}
     needs: [playwright-e2e-tests]
     runs-on: ubuntu-latest
