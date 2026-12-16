@@ -273,7 +273,9 @@ class Helioviewer implements DesktopInterface {
    */
   async RemoveImageLayer(index: number) {
     let count = await this.page.locator(".removeBtn").count();
-    await this.page.locator(".removeBtn").nth(index).click();
+    // dispatchEvent instead of click(): a lingering tooltip (e.g. "Add Layer"
+    // on webkit) can sit on top of the button and block a real click.
+    await this.page.locator(".removeBtn").nth(index).dispatchEvent("click");
     await expect(this.page.locator(".removeBtn")).toHaveCount(count - 1);
     await this.WaitForLoadingComplete();
   }
