@@ -19,8 +19,6 @@ const Platforms = {
 export default defineConfig({
   timeout: 300000,
   testDir: "./tests",
-  // TEMP: only run the add/remove image layer tests while fixing the qtip flake — revert before merge
-  testMatch: "desktop/normal/image_layers/image_layers.spec.ts",
   /* Run tests in files in parallel */
   fullyParallel: true,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
